@@ -8,7 +8,8 @@ export class PageView {
     this.r = r; this.n = n; this.w = w; this.H = H;
     const old = r.seeds?.get(n); this.canvas = old || h('canvas', { width: 1, height: 1 }); this.svg = document.createElementNS(NS, 'svg'); this.svg.setAttribute('class', 'mk'); this.hits = document.createElementNS(NS, 'svg'); this.hits.setAttribute('class', 'mk ht');
     this.pins = h('div', { class: 'pins' });
-    this.sheet = h('div', { class: 'sheet', 'data-n': n }, this.canvas, this.svg, this.hits); this.el = h('div', { class: 'page', style: { width: w + 'px', height: H + 'px' } }, this.sheet); this.el._v = this; if (old) this.el.classList.add('drawn', 'kept');
+    this.sheet = h('div', { class: 'sheet', 'data-n': n }, this.canvas, this.svg, this.hits); this.el = h('div', { class: 'page', style: { width: w + 'px', height: H + 'px' } }, this.sheet); this.el._v = this; this.old = !!old; if (old) this.el.classList.add('drawn', 'kept');
+    const dt = r.seedDt?.get(n); if (dt) { this.dt = dt; this.canvas.after(dt.c); }
     this.size(r.ratio);
   }
   size(ratio) {
@@ -20,13 +21,37 @@ export class PageView {
   async draw(full) {
     const page = await this.r.doc.getPage(this.n), v1 = page.getViewport({ scale: 1 }); this.size(v1.height / v1.width);
     const scale = this.sw / v1.width, view = page.getViewport({ scale });
-    let k = Math.min(3, Math.max(1.5, devicePixelRatio || 1)); const most = innerWidth <= 860 ? 7e6 : this.r.scroll ? 9e6 : 14e6, area = this.sw * this.sh; k = Math.min(k, Math.sqrt((full ? most : 2.5e6) / area)); if (full || k * k * area > 2.4e6) this.light = !full && k < Math.min(3, devicePixelRatio || 1) - .05;
+    let k = Math.min(3, Math.max(1.5, devicePixelRatio || 1)); const most = this.r.handy && this.r.zoom > 1 ? 5e6 : innerWidth <= 860 ? 7e6 : this.r.scroll ? 9e6 : 14e6, area = this.sw * this.sh; k = Math.min(k, Math.sqrt((full ? most : 2.5e6) / area)); if (full || k * k * area > 2.4e6) this.light = !full && k < Math.min(3, devicePixelRatio || 1) - .05;
     const c = h('canvas'); c.width = Math.round(this.sw * k); c.height = Math.round(this.sh * k);
     this.task = page.render({ canvas: c, canvasContext: c.getContext('2d', { alpha: false }), viewport: page.getViewport({ scale: scale * k }), background: '#fff' });
-    await this.task.promise; const was = this.canvas; if (was.isConnected || was.parentNode) was.replaceWith(c); this.canvas = c; was.width = was.height = 0; this.el.classList.add('drawn'); return view;
+    await this.task.promise; const was = this.canvas; if (was.isConnected || was.parentNode) was.replaceWith(c); this.canvas = c; this.old = false; was.width = was.height = 0; this.el.classList.add('drawn'); return view;
   }
   async _render(full) {
-    const view = await this.draw(full), scale = view.scale; this.marks();
+    let view;
+    if (this.old && this.r.handy) {      // zooming: the marks and the visible part first, the rest of the page after
+      const page = await this.r.doc.getPage(this.n), v1 = page.getViewport({ scale: 1 }); this.size(v1.height / v1.width); this.marks(); view = page.getViewport({ scale: this.sw / v1.width });
+      await this.write(view); if (full) await this.detail(); await this.draw(full); this.detail(); return;
+    }
+    view = await this.draw(full); this.marks(); await this.write(view); if (full) this.detail();
+  }
+  /** The part of the page that can be seen, drawn dot for dot at the screen's own sharpness. The rest stays a lighter picture, so memory lasts. */
+  async detail() {
+    const r = this.r; if (!r.handy || r.zoom <= 1 || !this.el.isConnected || !this.el.classList.contains('drawn')) return this.plain();
+    const k0 = Math.min(4, devicePixelRatio || 1), S = r.stage.getBoundingClientRect(), B = this.sheet.getBoundingClientRect(), W = this.sw, H = this.sh, x0 = Math.max(0, S.left - B.left), y0 = Math.max(0, S.top - B.top), x1 = Math.min(W, S.right - B.left), y1 = Math.min(H, S.bottom - B.top);
+    if (x1 - x0 < 4 || y1 - y0 < 4) return this.plain(); if (!this.old && this.canvas.width / W >= k0 - .05) return this.plain();
+    const has = d => d && d.W === W && d.x <= x0 + 1 && d.y <= y0 + 1 && d.x + d.w >= x1 - 1 && d.y + d.h >= y1 - 1; if (has(this.dt) || has(this.next)) return;
+    // a border around the window, so that short moves stay sharp too
+    const mx = (x1 - x0) * .15, my = (y1 - y0) * .15, x = Math.floor(Math.max(0, x0 - mx)), y = Math.floor(Math.max(0, y0 - my)), w = Math.ceil(Math.min(W, x1 + mx)) - x, h2 = Math.ceil(Math.min(H, y1 + my)) - y, k = Math.min(k0, Math.sqrt(10e6 / (w * h2)));
+    const page = await r.doc.getPage(this.n), v1 = page.getViewport({ scale: 1 }), c = h('canvas', { class: 'dt', width: Math.round(w * k), height: Math.round(h2 * k) }), d = { c, x, y, w, h: h2, W };
+    if (r.gone || !this.el.isConnected) return; this.dtask?.cancel(); this.next = d; Object.assign(c.style, { left: x / W * 100 + '%', top: y / H * 100 + '%', width: w / W * 100 + '%', height: h2 / H * 100 + '%' });
+    const task = this.dtask = page.render({ canvas: c, canvasContext: c.getContext('2d', { alpha: false }), viewport: page.getViewport({ scale: W / v1.width * k }), transform: [1, 0, 0, 1, -x * k, -y * k], background: '#fff' });
+    try { await task.promise; } catch (e) { c.width = c.height = 0; if (this.next === d) this.next = null; if (e?.name !== 'RenderingCancelledException') console.error(e); return; }
+    if (this.next !== d) { c.width = c.height = 0; return; } this.next = null; const was = this.dt; this.dt = d; this.canvas.after(c); if (was) { was.c.remove(); was.c.width = was.c.height = 0; }
+  }
+  /** Back to the one plain picture. */
+  plain() { this.dtask?.cancel(); this.next = null; if (this.dt) { this.dt.c.remove(); this.dt.c.width = this.dt.c.height = 0; this.dt = null; } }
+  async write(view) {
+    const scale = view.scale;
     const content = await this.r.textOf(this.n), box = h('div', { class: 'textLayer' });
     box.style.setProperty('--total-scale-factor', scale); box.style.setProperty('--scale-round-x', '1px'); box.style.setProperty('--scale-round-y', '1px');
     const tl = new TextLayer({ textContentSource: content, container: box, viewport: view }); await tl.render();
@@ -66,9 +91,9 @@ export class PageView {
   }
   /** A see-through sheet for what is being drawn right now, so the finished marks need not be painted again at every step. */
   live() { const e = document.createElementNS(NS, 'svg'); e.setAttribute('class', 'mk lv'); this.sheet.append(e); e.paint = (L, R) => paint(e, L, R); return e; }
-  drop() { this.task?.cancel(); this.el.remove(); }
+  drop() { this.task?.cancel(); this.dtask?.cancel(); this.el.remove(); }
   /** Give the picture's memory back at once; phones allow only so much. */
-  free() { this.task?.cancel(); this.canvas.width = this.canvas.height = 0; }
+  free() { this.plain(); this.task?.cancel(); this.canvas.width = this.canvas.height = 0; }
 }
 // Keep a drag that crosses blank paper from selecting the whole page (the approach PDF.js's own viewer uses).
 let prev = null;
