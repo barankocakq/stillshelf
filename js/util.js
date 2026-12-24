@@ -61,6 +61,8 @@ export function popover(box, kids, { cls = '', done, below = false } = {}) {
   e.style.top = clamp(y, 8, Math.max(8, innerHeight - hh - 8)) + 'px';
   return e;
 }
+// keep a small window clear of the on-screen keyboard
+window.visualViewport?.addEventListener('resize', () => { if (!pop) return; const v = visualViewport, low = v.offsetTop + v.height - 8, r = pop.getBoundingClientRect(); if (r.bottom > low) pop.style.top = Math.max(v.offsetTop + 8, low - r.height) + 'px'; });
 export let popShut = -1e9;   // when a press last closed a small window
 addEventListener('pointerdown', e => { if (pop && !pop.contains(e.target)) { closePop(); popShut = performance.now(); } }, true);
 

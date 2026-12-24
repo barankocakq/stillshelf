@@ -5,6 +5,8 @@ import { t } from './i18n.js';
 import { changed } from './folder.js';
 export const COLORS = { yellow: '#ffd84a', green: '#8fdc7a', pink: '#ff9bb8', blue: '#8cc6ff' };
 export const INKS = { yellow: '#c98a00', green: '#1f8a4c', pink: '#d6336c', blue: '#1c4fc4', black: '#22242b', red: '#d22f27' };
+/** Strong colours laid on thinly: the words stay readable in every browser, without relying on blend effects. */
+const GLOW = { yellow: '#ffc800', green: '#3cbe28', pink: '#ff3c78', blue: '#1e8cff' }, THIN = .4;
 export const PENS = Object.fromEntries(['black', 'blue', 'red', 'green'].map(k => [k, INKS[k]]));
 export const SIZES = { ink: [1.6, 2.6, 4.5, 7.5], free: [14, 22, 34], erase: [5, 9, 17] };
 export const drawn = m => m.kind === 'ink' || m.kind === 'free';
@@ -35,8 +37,8 @@ function smooth(P, start = 'M') {
 }
 /** A stroke as SVG attributes: an even line, or a shape that swells with the pen's pressure. */
 export function strokeOf(m, R) {
-  const color = m.kind === 'free' ? COLORS[m.color] : INKS[m.color], w = m.w || 2.6, P = m.pts.map(([x, y]) => [x * 1000, y * R]);
-  const even = d => ({ d, fill: 'none', stroke: color, 'stroke-width': w, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
+  const free = m.kind === 'free', color = free ? GLOW[m.color] : INKS[m.color], w = m.w || 2.6, P = m.pts.map(([x, y]) => [x * 1000, y * R]);
+  const even = d => ({ d, fill: 'none', opacity: free ? THIN : 1, stroke: color, 'stroke-width': w, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
   if (P.length < 3) { const a = P[0], b = P[P.length - 1]; return even(`M${f1(a[0])} ${f1(a[1])}L${f1(b[0] + .1)} ${f1(b[1])}`); }
   if (m.pts[0].length < 3) return even(smooth(P));
   const L = [], Q = []; let r = 0;
@@ -55,7 +57,7 @@ export function paint(svg, marks, R, flash) {
     const from = out.length;
     if (drawn(m)) out.push(s('path', strokeOf(m, R)));
     else for (const [x, y, w, hh] of m.rects || []) {
-      if (m.kind === 'hl') out.push(s('rect', { x: x * 1000 - 1, y: y * R - 1, width: w * 1000 + 2, height: hh * R + 2, rx: 2, fill: COLORS[m.color] }));
+      if (m.kind === 'hl') out.push(s('rect', { x: x * 1000 - 1, y: y * R - 1, width: w * 1000 + 2, height: hh * R + 2, rx: 2, fill: GLOW[m.color], opacity: THIN }));
       else { const at = m.kind === 'ul' ? y * R + hh * R * .98 : y * R + hh * R * .56; out.push(s('rect', { x: x * 1000, y: at, width: w * 1000, height: 2.6, fill: INKS[m.color] })); }
     }
     if (m.id && m.id === flash) for (const e of out.slice(from)) e.setAttribute('class', 'pulse');
@@ -97,9 +99,8 @@ export function cutText(m, x, y, view, px) {
 }
 
 /** Selected text, page by page: [{page, rects, text}] */
-export function readSelection(views) {
-  const sel = getSelection(); if (!sel.rangeCount || sel.isCollapsed) return [];
-  const range = sel.getRangeAt(0), out = [];
+export function readSelection(views, range) {
+  const sel = getSelection(), out = []; if (!range) { if (!sel.rangeCount || sel.isCollapsed) return []; range = sel.getRangeAt(0); }
   for (const v of views) {
     if (!v.text || !range.intersectsNode(v.text)) continue;
     const box = v.sheet.getBoundingClientRect(), raw = []; let text = '';

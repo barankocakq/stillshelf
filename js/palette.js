@@ -5,7 +5,7 @@ const SIDES = ['l', 'r', 't', 'b'], CORNERS = ['tl', 'tr', 'bl', 'br'], small = 
 export class Palette {
   /** bar: the toolbar; root: the reader; moved(): called when the page has more or less room than before */
   constructor(bar, root, moved) {
-    this.bar = bar; this.root = root; this.moved = moved; this.hint = h('i', { class: 'dock', hidden: true }); root.append(this.hint);
+    this.bar = bar; this.root = root; this.moved = moved; this.hint = h('i', { class: 'dock', hidden: true }); this.ghost = h('div', { class: 'tools mini ghost', hidden: true }); root.append(this.hint, this.ghost);
     this.grip = h('button', { type: 'button', class: 'grip', title: t('bargrip'), 'aria-label': t('bargrip'), onclick: () => this.put(this.at, { b: 'br', r: 'br', l: 'bl', t: 'tr' }[this.at]),
       onkeydown: e => { const k = { ArrowLeft: 'l', ArrowRight: 'r', ArrowUp: 't', ArrowDown: 'b' }[e.key]; if (k) { e.preventDefault(); e.stopPropagation(); this.put(k); this.grip.focus(); } } }, h('i'));
     this.chip = h('button', { type: 'button', class: 'chip', onclick: () => this.put(this.at) }); bar.prepend(this.grip); bar.append(this.chip); this.apply();
@@ -30,17 +30,17 @@ export class Palette {
     return [['l', x], ['r', W - x], ['t', y], ['b', H - y]].sort((a, b) => a[1] - b[1])[0][0];
   }
   down(e) {
-    if (e.button > 0 || this.held) return; const long = !this.mini && (this.bar.scrollHeight > this.bar.clientHeight + 2 || this.bar.scrollWidth > this.bar.clientWidth + 2); if (long && !e.target.closest('.grip')) return;   // a bar too long for the screen scrolls; its handle still carries it
-    const x0 = e.clientX, y0 = e.clientY, id = e.pointerId, B = this.bar; let on = false, to; this.held = true;
+    if (e.isPrimary) this.stop?.(); if (e.button > 0 || this.held) return; const long = !this.mini && (this.bar.scrollHeight > this.bar.clientHeight + 2 || this.bar.scrollWidth > this.bar.clientWidth + 2); if (long && !e.target.closest('.grip')) return;   // a bar too long for the screen scrolls; its handle still carries it
+    const x0 = e.clientX, y0 = e.clientY, id = e.pointerId, G = this.ghost; let on = false, to; this.held = true; try { this.bar.setPointerCapture(id); } catch {}
     const move = q => {
-      if (q.pointerId !== id) return; if (!on) { if (Math.hypot(q.clientX - x0, q.clientY - y0) < 12) return; on = true; closePop(); this.root.classList.add('carry'); B.classList.add('mini'); try { B.setPointerCapture(id); } catch {} }
-      const r = this.root.getBoundingClientRect(); B.style.left = clamp(q.clientX - r.left - 28, 4, r.width - 60) + 'px'; B.style.top = clamp(q.clientY - r.top - 28, 4, r.height - 60) + 'px'; to = this.place(q.clientX, q.clientY); this.hint.hidden = false; this.hint.dataset.at = to;
+      if (q.pointerId !== id) return; if (!on) { if (Math.hypot(q.clientX - x0, q.clientY - y0) < 12) return; on = true; closePop(); const c = this.chip.cloneNode(true); G.replaceChildren(c); G.hidden = false; this.root.classList.add('carry'); }
+      const r = this.root.getBoundingClientRect(); G.style.transform = `translate(${clamp(q.clientX - r.left - 28, 4, r.width - 60)}px,${clamp(q.clientY - r.top - 28, 4, r.height - 60)}px)`; to = this.place(q.clientX, q.clientY); this.hint.hidden = false; this.hint.dataset.at = to;
     };
     const end = q => {
-      if (q.pointerId !== id) return; removeEventListener('pointermove', move); removeEventListener('pointerup', end); removeEventListener('pointercancel', end); this.held = false; if (!on) return;
-      const from = B.getBoundingClientRect(); this.root.classList.remove('carry'); B.style.left = B.style.top = ''; this.hint.hidden = true; this.dropped = performance.now(); B.classList.toggle('mini', !!this.mini);
-      if (q.type === 'pointercancel') return; to.length === 2 ? this.put(this.at, to, from) : this.put(to, null, from);
-    };
+      if (q && q.pointerId !== id) return; removeEventListener('pointermove', move); removeEventListener('pointerup', end); removeEventListener('pointercancel', end); this.held = this.stop = null; if (!on) return;
+      const from = G.getBoundingClientRect(); this.root.classList.remove('carry'); G.hidden = this.hint.hidden = true; G.replaceChildren(); this.dropped = performance.now();
+      if (!q || q.type === 'pointercancel') return; to.length === 2 ? this.put(this.at, to, from) : this.put(to, null, from);
+    }; this.stop = end;
     addEventListener('pointermove', move); addEventListener('pointerup', end); addEventListener('pointercancel', end);
   }
 }

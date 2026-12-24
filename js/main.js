@@ -28,7 +28,7 @@ const add = (files, to) => lib.addFiles(files, draw, to).then(() => { draw(); na
 
 const day = ms => new Intl.DateTimeFormat(getLang(), { day: 'numeric', month: 'long', year: 'numeric' }).format(ms);
 let setd = null;
-const VERSION = '1.5';
+const VERSION = '1.6';
 function settings() {
   const again = () => { if (setd?.open) { const y = setd.scrollTop; setd.close(); settings(); setd.scrollTop = y; } }, B = (label, onclick, x = {}) => h('button', { type: 'button', onclick, ...x }, label);
   const file = h('input', { type: 'file', id: 'zipfile', accept: '.zip', hidden: true, onchange: async e => { const f = e.target.files[0]; setd.close(); if (f) { await lib.restore(f); draw(); } } });
