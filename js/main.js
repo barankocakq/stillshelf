@@ -8,15 +8,21 @@ import { openBook, closeBook } from './reader.js';
 import * as folder from './folder.js';
 import { desk, onDesk } from './desktop.js';
 import { guide } from './guide.js';
+import { initNotes, loadNotes } from './notes.js';
 
 setLang(pref.get('lang', (navigator.language || '').toLowerCase().startsWith('tr') ? 'tr' : 'en'));
 const words = () => {
   for (const e of document.querySelectorAll('[data-t]')) e.textContent = t(e.dataset.t);
-  $('#search').placeholder = t('search'); $('#search').setAttribute('aria-label', t('search'));
+  if (document.body.dataset.tab) setTab(document.body.dataset.tab);
   for (const e of document.querySelectorAll('[data-l]')) { e.title = t(e.dataset.l); e.setAttribute('aria-label', e.title); }
 };
 const edit = b => details(b, { changed: draw, removed: x => { x.gone = true; closeBook(); draw(); }, topics: topics() });
-const read = (b, from) => openBook(b, from, { closed: draw, edit });
+const tab = () => document.body.dataset.tab;
+const read = (b, from, at) => openBook(b, from, { closed: () => { draw(); if (tab() === 'notes') loadNotes(); }, edit }, at);
+function setTab(k) {
+  document.body.dataset.tab = k; for (const b of document.querySelectorAll('#tabs button')) { b.classList.toggle('on', b.dataset.tab === k); b.setAttribute('aria-pressed', b.dataset.tab === k); }
+  const s = $('#search'); if (s.value) { s.value = ''; s.dispatchEvent(new Event('input')); } s.placeholder = t(k === 'notes' ? 'nsearch' : 'search'); s.setAttribute('aria-label', s.placeholder); if (k === 'notes') loadNotes();
+}
 const add = files => lib.addFiles(files, draw).then(nag);
 
 const day = ms => new Intl.DateTimeFormat(getLang(), { day: 'numeric', month: 'long', year: 'numeric' }).format(ms);
@@ -64,7 +70,8 @@ addEventListener('drop', e => { if (!hasFiles(e)) return; e.preventDefault(); ov
 // the empty shelf still looks like a shelf
 const cloth = ['#1c2a63', '#7a2333', '#e9b23a', '#1f5a4c', '#f0532d', '#2f6690', '#3b3f46', '#a63d57', '#8cc0d8', '#8a6a1f', '#6a4a7c', '#d98c6a'];
 $('.ghosts').append(...Array.from({ length: 34 }, (_, i) => h('i', { style: { width: 22 + i * 37 % 29 + 'px', height: 58 + i * 53 % 31 + '%', 'background-color': cloth[i * 7 % 12] } })));
-words(); initShelf({ open: read, edit });
+initShelf({ open: read, edit }); initNotes((b, m) => read(b, null, m)); words(); setTab('books'); scrollTo(0, 0);
+for (const b of document.querySelectorAll('#tabs button')) b.addEventListener('click', () => { setTab(b.dataset.tab); scrollTo(0, 0); });
 await store.openStore(); await lib.load();
 document.body.classList.remove('boot'); draw(); nag();
 const fresh = () => { nag(); const f = document.activeElement; if (setd?.open && !(f && /INPUT|SELECT/.test(f.tagName))) { setd.close(); settings(); } };

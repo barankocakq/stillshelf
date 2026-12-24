@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Stillshelf</title>
-<meta name="claude:search" content="Stillshelf is a personal PDF library and reader. PDFs become books with covers and spines on a colourful shelf, and open as a two-page book with turning pages, or as a plain scroll. Readers highlight, underline, strike through, draw and write notes, search, filter and back up. Also: ebook reader, digital bookshelf, PDF annotator.">
+<meta name="claude:search" content="Stillshelf is a personal PDF library and reader. PDFs become books with covers and spines on a colourful shelf, and open as a two-page book with turning pages, or as a plain scroll. Readers highlight, underline, strike through, draw with a pen, write notes and see them all on one notes shelf; they can search, filter and back up. Also: ebook reader, digital bookshelf, PDF annotator.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="Your PDFs as books on a shelf. Read, highlight and take notes; files never leave your device.">
 <meta name="theme-color" content="#ffffff">
@@ -27,10 +27,12 @@
 </header>
 <p id="warn" hidden></p>
 <main>
+  <nav id="tabs"><button type="button" data-tab="books" data-t="tab_books">Kitaplar</button><button type="button" data-tab="notes" data-t="tab_notes">Notlar rafı</button></nav>
   <div id="filters"></div>
   <div id="line"><span id="count"></span><span id="resume"></span></div>
   <div id="nag" hidden></div>
   <div id="shelves"></div>
+  <div id="notes"></div>
   <section id="blank">
     <div class="ghosts" aria-hidden="true"></div>
     <h2 data-t="emptyT">Rafın hazır, kitaplar sende</h2>

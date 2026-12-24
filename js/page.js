@@ -1,14 +1,14 @@
 // One page: the drawn sheet, its marks, and the invisible text you select.
 import { TextLayer } from './pdf.js';
 import { h, icon, fold } from './util.js';
-import { paint, COLORS } from './marks.js';
+import { paint, COLORS, drawn } from './marks.js';
 const NS = 'http://www.w3.org/2000/svg';
 export class PageView {
   constructor(r, n, w, H) {
     this.r = r; this.n = n; this.w = w; this.H = H;
-    this.canvas = h('canvas'); this.svg = document.createElementNS(NS, 'svg'); this.svg.setAttribute('class', 'mk'); this.hits = document.createElementNS(NS, 'svg'); this.hits.setAttribute('class', 'mk ht');
+    const old = r.seeds?.get(n); this.canvas = old || h('canvas'); this.svg = document.createElementNS(NS, 'svg'); this.svg.setAttribute('class', 'mk'); this.hits = document.createElementNS(NS, 'svg'); this.hits.setAttribute('class', 'mk ht');
     this.pins = h('div', { class: 'pins' });
-    this.sheet = h('div', { class: 'sheet', 'data-n': n }, this.canvas, this.svg, this.hits); this.el = h('div', { class: 'page', style: { width: w + 'px', height: H + 'px' } }, this.sheet); this.el._v = this;
+    this.sheet = h('div', { class: 'sheet', 'data-n': n }, this.canvas, this.svg, this.hits); this.el = h('div', { class: 'page', style: { width: w + 'px', height: H + 'px' } }, this.sheet); this.el._v = this; if (old) this.el.classList.add('drawn', 'kept');
     this.size(r.ratio);
   }
   size(ratio) {
@@ -31,9 +31,9 @@ export class PageView {
     this.text = box; this.divs = tl.textDivs; this.strs = tl.textContentItemsStr; const it = content.items.filter(i => i.str != null); this.eol = it.length === this.strs.length ? it.map(i => i.hasEOL) : []; this.svg.after(box); this.sheet.append(this.pins); this.found();
   }
   marks() {
-    const L = this.r.marks.of(this.n), R = 1000 * this.ratio; paint(this.svg, L, R);
+    const L = this.over || this.r.marks.of(this.n), R = 1000 * this.ratio; paint(this.svg, L, R, this.r.flash);
     this.pins.replaceChildren(...L.filter(m => m.note || m.kind === 'note').map(m => {
-      const z = m.rects?.[m.rects.length - 1], x = z ? Math.min(.965, z[0] + z[2]) : m.x, y = z ? z[1] : m.y;
+      const z = m.rects?.[m.rects.length - 1], x = z ? Math.min(.965, z[0] + z[2]) : drawn(m) ? m.pts[0][0] : m.x, y = z ? z[1] : drawn(m) ? m.pts[0][1] : m.y;
       return h('button', { type: 'button', class: 'pin', 'aria-label': m.note || '', title: m.note || '', style: { left: x * 100 + '%', top: y * 100 + '%', '--c': COLORS[m.color] }, onclick: e => { e.stopPropagation(); this.r.card(m, e.currentTarget.getBoundingClientRect()); } }, icon('note', 14));
     }));
   }
