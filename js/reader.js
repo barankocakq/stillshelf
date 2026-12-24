@@ -62,12 +62,18 @@ class Reader {
     let press = null, acted = -1e9; this.tools.addEventListener('pointerdown', e => { press = { b: e.target.closest('button'), x: e.clientX, y: e.clientY }; });
     this.tools.addEventListener('pointerup', e => { if (press?.b && Math.hypot(e.clientX - press.x, e.clientY - press.y) < 12) { press.b.click(); acted = performance.now(); } press = null; }); this.tools.addEventListener('pointercancel', () => { press = null; });
     this.tools.addEventListener('click', e => { if (e.isTrusted && performance.now() - Math.max(acted, this.bar.dropped || -1e9) < 500) { e.stopPropagation(); e.preventDefault(); } }, true);
-    this.side = h('aside', { hidden: true }); this.ztag = h('button', { type: 'button', class: 'ztag', hidden: true, title: t('zoomreset'), onclick: () => this.setZoom(1) });
+    this.side = h('aside', { hidden: true }); this.ztag = h('div', { class: 'ztag', hidden: true }, this.zl = ibtn('back', t('prev'), () => this.turn(-1)), this.zpc = h('button', { type: 'button', title: t('zoomreset'), onclick: () => this.setZoom(1) }), this.zr = ibtn('fwd', t('next'), () => this.turn(1)));
     this.el = h('div', { id: 'reader', tabindex: '-1', role: 'dialog', 'aria-label': b.title, 'data-light': this.light, 'data-tool': 'sel', style: { '--cover': b.look.bg, '--coverink': inkOn(b.look.bg) } }, h('div', { class: 'room' }),
       h('header', {}, B('back', 'back', () => this.close()), h('div', { class: 'who' }, h('b', {}, b.title), h('small', {}, b.author)), B('list', 'panel', () => this.panel(this.tab ? null : 'toc')), B('find', 'find', () => this.panel('srch')), this.bm, B('view', 'view', e => this.viewMenu(e)), B('lamp', 'light', e => this.lightMenu(e)), B('info', 'info', () => this.cb.edit(b))),
       this.stage, this.ztag, this.tools, h('button', { type: 'button', class: 'turn l', 'aria-label': t('prev'), onclick: () => this.turn(-1) }, icon('back', 30)), h('button', { type: 'button', class: 'turn r', 'aria-label': t('next'), onclick: () => this.turn(1) }, icon('fwd', 30)),
       h('footer', {}, B('minus', 'zoomout', () => this.setZoom(this.zoom / 1.2)), B('plus', 'zoomin', () => this.setZoom(this.zoom * 1.2)), this.slide, h('span', { class: 'no' }, this.num, h('span', {}, `/ ${b.pages}`))), this.side);
     this.bar = new Palette(this.tools, this.el, () => this.layout()); this.setTool('sel');
+    // the same for the page arrows and the buttons below: right after a stroke a browser may never report the tap as a click
+    for (const box of this.el.querySelectorAll('.ztag, .turn, footer')) {
+      let at = null, done = -1e9; box.addEventListener('pointerdown', e => { at = e.pointerType === 'mouse' ? null : { b: e.target.closest('button'), x: e.clientX, y: e.clientY }; });
+      box.addEventListener('pointerup', e => { if (at?.b && !at.b.disabled && Math.hypot(e.clientX - at.x, e.clientY - at.y) < 14) { done = performance.now(); at.b.click(); } at = null; }); box.addEventListener('pointercancel', () => { at = null; });
+      box.addEventListener('click', e => { if (e.isTrusted && performance.now() - done < 500 && e.target.closest('button')) { e.stopPropagation(); e.preventDefault(); } }, true);
+    }
     const S = this.stage; this.ring = h('i', { class: 'ring', hidden: true }); this.el.append(this.ring);
     S.addEventListener('pointerdown', e => this.down(e));
     S.addEventListener('pointermove', e => { if (this.hands.on.has(e.pointerId)) this.hands.move(e); else { if (this.tool === 'erase' && e.pointerType !== 'touch') this.showRing(e); if (e.pointerType === 'mouse') this.hover(e); } });
@@ -138,7 +144,7 @@ class Reader {
   near() { const [a, b] = this.pair(this.page), k = this.is2 ? 2 : 1; setTimeout(() => { if (this.gone || this.scroll) return; for (const n of [b + 1, b + k, a - 1, b - k]) this.view(n, true); this.trim(); }, 180); }
   trim() { const keep = this.pair(this.page), L = [...this.views.values()].filter(v => !keep.includes(v.n)).sort((x, y) => x.used - y.used); while (L.length > (this.zoom > 1 || innerWidth <= 860 ? 4 : 8)) { const v = L.shift(); v.drop(); v.free(); this.views.delete(v.n); } }
   place(p) {
-    this.page = p; if (this.peek && this.pair(this.peek)[1] !== this.pair(p)[1]) this.peek = 0; const b = this.b, last = this.is2 && !this.scroll ? Math.min(b.pages, this.pair(p)[1]) : p; if (!this.peek) b.page = p; if (!this.peek && last >= b.pages && b.pages > 1 && b.status !== 'done') { b.status = 'done'; toast(t('finished')); }
+    this.page = p; if (this.peek && this.pair(this.peek)[1] !== this.pair(p)[1]) this.peek = 0; const b = this.b, last = this.is2 && !this.scroll ? Math.min(b.pages, this.pair(p)[1]) : p; if (this.bookEl && this.handy) this.zoomTag(); if (!this.peek) b.page = p; if (!this.peek && last >= b.pages && b.pages > 1 && b.status !== 'done') { b.status = 'done'; toast(t('finished')); }
     this.num.value = p; this.slide.value = p; this.slide.style.setProperty('--f', (p - 1) / Math.max(1, b.pages - 1) * 100 + '%'); this.bm.classList.toggle('on', this.pages().some(n => b.bookmarks.includes(n)));
     if (this.sl) { const thick = clamp(b.pages / 40, 3, 13), f = p / b.pages; this.sl.style.setProperty('--t', this.is2 ? thick * f + 2 + 'px' : '0px'); this.sr.style.setProperty('--t', thick * (1 - f) + 2 + 'px'); } this.keepPlace();
   }
@@ -151,7 +157,7 @@ class Reader {
   next(d) { const [a, b] = this.pair(this.page); let n = this.is2 ? a + d * 2 : b + d; if (this.is2 && n === 0) n = 1; return n < 1 || n > this.b.pages ? 0 : n; }
   turn(d) {
     if (this.scroll) return this.stage.scrollBy({ top: d * this.stage.clientHeight * .9, behavior: calm() ? 'auto' : 'smooth' });
-    this.turning?.quick(); const n = this.next(d); if (n) this.leaf(n, d);
+    this.turning?.quick(); const n = this.next(d); if (n) this.zoom > 1 && this.handy ? this.glide(n, d) : this.leaf(n, d);
   }
   leaf(p, d) { this.turning?.quick(); if (calm()) return this.show(p); this.fold(p, d).end(true); }
   /** Lift a sheet. to(0..1) moves it, end(true) lays it down on the other side, end(false) lets it fall back. */
@@ -181,9 +187,17 @@ class Reader {
     const v = this.scroll ? (document.elementFromPoint(cx, cy)?.closest?.('.page')?._v || this.views.get(this.page)) : null, el = v ? v.el : this.bookEl, r = el.getBoundingClientRect(), fx = (cx - r.left) / r.width, fy = (cy - r.top) / r.height;
     return (x = cx, y = cy) => { const q = (v ? this.views.get(v.n).el : this.bookEl).getBoundingClientRect(); this.stage.scrollLeft += q.left + fx * q.width - x; this.stage.scrollTop += q.top + fy * q.height - y; };
   }
-  /** zoomed in, a pull past the page's edge goes on to the next page, starting at its beginning */
-  turnOver(d) { const n = this.next(d); if (!n) return; const S = this.stage; this.turn(d); S.scrollTo({ left: d > 0 ? 0 : S.scrollWidth, top: d > 0 ? 0 : S.scrollTop, behavior: calm() ? 'auto' : 'smooth' }); }
-  zoomTag(z = this.zoom) { this.ztag.hidden = Math.abs(z - 1) < .04; this.ztag.textContent = new Intl.NumberFormat(getLang(), { style: 'percent' }).format(z); }
+  /** Held in the hand: a phone or tablet, not a computer with a mouse. */
+  get handy() { return matchMedia('(pointer:coarse)').matches; }
+  /** Zoomed in by hand: the next page slides into the same window, at its top (or its end, when going back by pulling down). */
+  glide(n, d, end) {
+    this.turning?.quick(); closePop(); getSelection().removeAllRanges(); const S = this.stage, room = S.scrollWidth - S.clientWidth, left = room < S.clientWidth * .35 ? S.scrollLeft : 0;
+    this.show(n); S.scrollLeft = left; S.scrollTop = end ? S.scrollHeight : 0;
+    if (!calm()) this.bookEl.animate([{ transform: `translateX(${d * 56}px)`, opacity: .35 }, { transform: 'none', opacity: 1 }], { duration: 190, easing: 'cubic-bezier(.2,.7,.3,1)' });
+  }
+  /** Pulling past an edge: the page gives a little, and the arrow lights once letting go would turn. */
+  give(x, y, d) { this.bookEl.style.transform = x || y ? `translate(${x}px,${y}px)` : ''; this.zl.classList.toggle('go', d < 0); this.zr.classList.toggle('go', d > 0); }
+  zoomTag(z = this.zoom) { this.ztag.hidden = Math.abs(z - 1) < .04; this.zpc.textContent = new Intl.NumberFormat(getLang(), { style: 'percent' }).format(z); const on = this.handy && !this.scroll; this.ztag.classList.toggle('handy', on); this.zl.hidden = this.zr.hidden = !on; if (on && this.bookEl) { this.zl.disabled = !this.next(-1); this.zr.disabled = !this.next(1); } }
   setZoom(z, held) { z = clamp(z, this.minZoom, 4); if (Math.abs(z - 1) < .05) z = 1; if (z === this.zoom) return; this.zoom = z; this.zoomTag(); this.layout(false, held); }
   scrolled() { if (!this.scroll || this.quiet || this.sq) return; this.sq = requestAnimationFrame(() => { this.sq = 0; const m = this.stage.scrollTop + this.stage.clientHeight * .4; let lo = 1, hi = this.b.pages; while (lo < hi) { const k = lo + hi + 1 >> 1; this.views.get(k).el.offsetTop <= m ? lo = k : hi = k - 1; } if (this.stage.scrollTop + this.stage.clientHeight >= this.stage.scrollHeight - 4) lo = this.b.pages; if (lo !== this.page) this.place(lo); }); }
   wheel(e) {
@@ -286,7 +300,7 @@ class Reader {
     const p = this.spot(e, this.sheet0), found = p && this.tool !== 'note' && !this.drawing && hit(this.marks.of(p.v.n), p.x, p.y, p.v.ratio);
     if (e.pointerType !== 'mouse' && !found && this.tool !== 'note' && performance.now() - t0 < 400) {
       const b = this.stage.getBoundingClientRect(), k = (e.clientX - b.left) / b.width, now = performance.now(), again = this.tap && now - this.tap[0] < 320 && Math.hypot(e.clientX - this.tap[1], e.clientY - this.tap[2]) < 30; this.tap = again ? null : [now, e.clientX, e.clientY];
-      if (!this.scroll && this.zoom === 1 && (k < .15 || k > .85)) return this.turn(k < .5 ? -1 : 1);
+      if (!this.scroll && (k < .15 || k > .85)) return this.turn(k < .5 ? -1 : 1);
       if (again) return this.setZoom(this.zoom > 1 ? 1 : 2.2, this.zoom > 1 && !this.scroll ? null : this.anchor(e.clientX, e.clientY));
     }
     if (!p) return;

@@ -6,7 +6,7 @@ export class Hands {
   constructor(r) { this.r = r; this.on = new Map(); this.palm = new Set(); this.mode = null; this.penAt = -1e9; }
   get stage() { return this.r.stage; }
   /** Forget every finger. A finger the browser never reported as lifted must not block the next one. */
-  clear() { this.on.clear(); this.palm.clear(); if (this.drag) { this.drag.end(false); this.drag = null; } if (this.pinch) this.endPinch(true); this.mode = null; cancelAnimationFrame(this.glide); this.show(); }
+  clear() { this.on.clear(); this.palm.clear(); if (this.drag) { this.drag.end(false); this.drag = null; } if (this.pinch) this.endPinch(true); if (this.mode === 'pan') this.r.bookEl && this.r.give(0, 0, 0); this.mode = null; cancelAnimationFrame(this.glide); this.show(); }
   show() { const m = this.mode; this.r.el.classList.toggle('dragging', m === 'turn' || m === 'pan'); }
   pen(down) { this.penDown = down; this.penAt = performance.now(); if (down) { const L = [...this.on.keys()]; this.clear(); for (const id of L) this.palm.add(id); } }
   down(e) {
@@ -28,10 +28,21 @@ export class Hands {
       else if (r.scroll || r.zoom > 1) this.mode = 'pan';
       else if (Math.abs(X) < 12 || Math.abs(X) < .6 * Math.abs(Y)) return;      // not sideways yet; it may still become a turn
       else { this.dir = X < 0 ? 1 : -1; const n = r.next(this.dir); this.mode = n ? 'turn' : 'none'; if (n) this.drag = r.fold(n, this.dir, true); }
-      this.show(); p.edge = this.mode === 'pan' && (S.scrollLeft < 2 && X > 0 || S.scrollLeft > S.scrollWidth - S.clientWidth - 2 && X < 0);      // only a pull that begins at the page's edge may leave the page
+      this.show(); p.foot = Y < 0 && S.scrollTop >= S.scrollHeight - S.clientHeight - 2; p.head = Y > 0 && S.scrollTop <= 1;
     }
-    if (this.mode === 'pan') { const l = S.scrollLeft; S.scrollLeft -= dx; S.scrollTop -= dy; if (Math.abs(S.scrollLeft - l) < .5) p.over += dx; else p.over = 0; }
+    if (this.mode === 'pan') {
+      const l = S.scrollLeft, y = S.scrollTop; S.scrollLeft -= dx; S.scrollTop -= dy; if (r.scroll || p.mouse) return;
+      // what the page could not follow, because it is already at its edge
+      const lx = dx - (l - S.scrollLeft), ly = dy - (y - S.scrollTop); p.ox = Math.abs(lx) > .5 ? (p.ox || 0) + lx : p.ox && Math.abs(p.ox) > 0 && Math.sign(dx) !== Math.sign(p.ox) ? 0 : p.ox || 0; p.oy = Math.abs(ly) > .5 ? (p.oy || 0) + ly : Math.sign(dy) !== Math.sign(p.oy || 0) && dy ? 0 : p.oy || 0;
+      const d = this.leave(p); r.give(p.ox * .3, d && Math.abs(p.ox) < 56 ? p.oy * .3 : 0, d);
+    }
     if (this.mode === 'turn') { const far = Math.max(0, -X * this.dir); this.drag.to(r.is2 ? Math.acos(clamp(1 - far * 1.2 / r.W, -1, 1)) / Math.PI : clamp(far / r.W, 0, 1)); }
+  }
+  /** Zoomed in: which way letting go now would turn the page. A firm sideways pull past the edge, or a pull that begins at the very foot or head of the page. */
+  leave(p) {
+    if (this.r.scroll || p.mouse) return 0; const X = p.x - p.x0, Y = p.y - p.y0, x = p.ox || 0, y = p.oy || 0, w = this.stage.clientWidth; let d = 0;
+    if (Math.abs(x) > (Math.abs(p.vx) > .5 ? Math.max(26, w * .05) : Math.max(48, w * .12)) && Math.abs(X) > 1.1 * Math.abs(Y)) d = x < 0 ? 1 : -1; else if ((y < 0 ? p.foot : p.head) && Math.abs(y) > 70 && Math.abs(Y) > 1.4 * Math.abs(X)) d = y < 0 ? 1 : -1;
+    return d && this.r.next(d) ? d : 0;
   }
   /** true when the touch was a gesture or a palm, not a tap */
   up(e, cancelled) {
@@ -39,7 +50,7 @@ export class Hands {
     if (this.pinch) { if (this.on.size < 2) { this.endPinch(); this.mode = 'none'; } return true; }
     const m = this.mode, still = performance.now() - p.at > 90; if (!this.on.size) { this.mode = null; this.show(); }
     if (m === 'turn' && this.drag) { const v = still ? 0 : -p.vx * this.dir, d = this.drag; this.drag = null; d.end(!cancelled && v > -.25 && (d.at > .3 || v > .25)); }
-    if (m === 'pan' && !cancelled) { if (!this.r.scroll && p.edge && Math.abs(p.over) > 56 && Math.abs(p.over) > .8 * Math.abs(p.y - p.y0)) this.r.turnOver(p.over < 0 ? 1 : -1); else if (!still) this.coast(p.vx, p.vy); }
+    if (m === 'pan') { const d = cancelled ? 0 : this.leave(p); if (!this.r.scroll && !p.mouse) this.r.give(0, 0, 0); if (d) this.r.glide(this.r.next(d), d, d < 0 && Math.abs(p.oy || 0) > Math.abs(p.ox || 0)); else if (!cancelled && !still) this.coast(p.vx, p.vy); }
     return m === 'turn' || m === 'pan';
   }
   coast(vx, vy) { let last = performance.now(); const go = now => { const dt = Math.min(40, now - last); last = now; this.stage.scrollLeft -= vx * dt; this.stage.scrollTop -= vy * dt; const k = Math.exp(-dt / 325); vx *= k; vy *= k; if (Math.hypot(vx, vy) > .02) this.glide = requestAnimationFrame(go); }; this.glide = requestAnimationFrame(go); }
