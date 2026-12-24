@@ -37,6 +37,15 @@ export class PageView {
       return h('button', { type: 'button', class: 'pin', 'aria-label': m.note || '', title: m.note || '', style: { left: x * 100 + '%', top: y * 100 + '%', '--c': COLORS[m.color] }, onclick: e => { e.stopPropagation(); this.r.card(m, e.currentTarget.getBoundingClientRect()); } }, icon('note', 14));
     }));
   }
+  /** The words a text mark covers, in reading order, each with its own box. */
+  words(m) {
+    if (!this.text) return []; const B = this.sheet.getBoundingClientRect(), out = [], w = document.createTreeWalker(this.text, NodeFilter.SHOW_TEXT), g = document.createRange();
+    for (let n; n = w.nextNode();) for (const k of n.data.matchAll(/\S+/g)) {
+      g.setStart(n, k.index); g.setEnd(n, k.index + k[0].length); const c = g.getBoundingClientRect(), x = (c.left - B.left) / B.width, y = (c.top - B.top) / B.height, W = c.width / B.width, H = c.height / B.height, mx = x + W / 2, my = y + H / 2;
+      const line = m.rects.findIndex(([a, b, ww, hh]) => mx > a && mx < a + ww && my > b && my < b + hh); if (line >= 0) out.push({ s: k[0], line, r: [+x.toFixed(5), m.rects[line][1], +W.toFixed(5), m.rects[line][3]] });
+    }
+    return out;
+  }
   /** Draw the search hits of this page. */
   found() {
     const q = this.r.query; this.hits.replaceChildren(); if (!q || !this.divs) return;

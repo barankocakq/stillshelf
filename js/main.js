@@ -27,6 +27,7 @@ const add = files => lib.addFiles(files, draw).then(nag);
 
 const day = ms => new Intl.DateTimeFormat(getLang(), { day: 'numeric', month: 'long', year: 'numeric' }).format(ms);
 let setd = null;
+const VERSION = '1.3';
 function settings() {
   const again = () => { if (setd?.open) { const y = setd.scrollTop; setd.close(); settings(); setd.scrollTop = y; } }, B = (label, onclick, x = {}) => h('button', { type: 'button', onclick, ...x }, label);
   const file = h('input', { type: 'file', id: 'zipfile', accept: '.zip', hidden: true, onchange: async e => { const f = e.target.files[0]; setd.close(); if (f) { await lib.restore(f); draw(); } } });
@@ -44,11 +45,12 @@ function settings() {
     h('h3', {}, t('app')), desk.installed && ok(true, t('installed')), desk.can && h('div', { class: 'row' }, B(t('install'), () => desk.ask(), { class: 'main' })), !desk.can && !desk.installed && h('p', {}, t(hosted ? 'insthost' : 'insthow')),
     ok(desk.offline, t(hosted ? 'offhosted' : desk.offline ? 'offon' : 'offwait')),
     !hosted && h('label', { class: 'chk' }, h('input', { type: 'checkbox', id: 'online', checked: pref.get('online', true), onchange: e => pref.set('online', e.target.checked) }), h('span', {}, h('b', {}, t('online')), h('small', {}, t('onlineP')))),
-    h('p', { class: 'fine' }, hosted ? t('netoff') + ' ' : '', t('opensrc'))));
+    h('p', { class: 'fine' }, hosted ? t('netoff') + ' ' : '', t('opensrc'), ' ', h('b', {}, t('version', VERSION)))));
 }
 // One quiet line when the library has grown and nothing has been backed up for a while.
 function nag() {
   const n = lib.books.length, bk = pref.get('backed', { at: 0, n: 0 }), F = folder.state, e = $('#nag');
+  if (desk.fresh) { e.hidden = false; return e.replaceChildren(h('span', {}, t('fresh')), h('button', { type: 'button', onclick: () => location.reload() }, t('reload'))); }
   const need = F.asks || !F.on && n >= 3 && (n - bk.n >= 3 || Date.now() - bk.at > 30 * 864e5) && Date.now() > pref.get('nag', 0);
   e.hidden = !need; if (!need) return;
   e.replaceChildren(h('span', {}, F.asks ? t('folderask', F.name) : t('bknag')), F.asks ? h('button', { type: 'button', onclick: () => folder.reconnect() }, t('allow')) : h('button', { type: 'button', onclick: () => lib.backup().then(nag) }, t('backup')),

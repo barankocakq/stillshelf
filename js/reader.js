@@ -6,7 +6,7 @@ import { save, coverUrl } from './library.js';
 import { openPdf } from './pdf.js';
 import { inkOn } from './look.js';
 import { PageView } from './page.js';
-import { Marks, readSelection, markCard, dots, sizes, hit, cut, drawn, topOf, strokeOf, exportNotes, COLORS, INKS, PENS, SIZES } from './marks.js';
+import { Marks, readSelection, markCard, dots, sizes, hit, cut, cutText, drawn, topOf, strokeOf, exportNotes, COLORS, INKS, PENS, SIZES } from './marks.js';
 import { Hands } from './gestures.js';
 
 let R = null;
@@ -22,7 +22,7 @@ class Reader {
     this.b = b; this.from = from; this.cb = cb; this.views = new Map(); this.texts = new Map(); this.zoom = 1; this.color = pref.get('color', 'yellow'); this.tool = 'sel'; this.query = '';
     this.ratio = b.ph / b.pw; this.mode = pref.get('mode', 'book'); this.sides = pref.get('sides', 'auto'); this.light = pref.get('light', 'day'); this.page = clamp(b.page || 1, 1, b.pages);
     if (at) { this.page = clamp(at.page, 1, b.pages); this.peek = this.page; this.flash = at.id; setTimeout(() => { this.flash = null; }, 6000); }   // a visit from the notes shelf leaves the reading place alone
-    this.hands = new Hands(this); this.penSeen = pref.get('pen', false); this.finger = pref.get('finger', null); this.pcolor = pref.get('pcolor', 'black'); this.width = { ink: 2.6, free: 22, erase: .018, ...pref.get('width', {}) }; this.whole = pref.get('whole', false);
+    this.hands = new Hands(this); this.penSeen = pref.get('pen', false); this.finger = pref.get('finger', null); this.pcolor = pref.get('pcolor', 'black'); this.width = { ink: 2.6, free: 22, ...pref.get('width', {}) }; if (!(this.width.erase >= 1)) this.width.erase = 9; this.whole = pref.get('whole', false);
     this.keepPlace = later(() => b.gone || save(b));
   }
   get drawing() { return ['ink', 'free', 'erase'].includes(this.tool); }
@@ -52,6 +52,10 @@ class Reader {
     this.tools = h('div', { class: 'tools', role: 'toolbar' }, ['sel', 'hl', 'ul', 'st', 'note', 'free', 'ink', 'erase'].map(k => B(k, k, e => this.tool === k && k !== 'sel' ? this.options(e) : this.setTool(k), { 'data-k': k })),
       h('button', { type: 'button', class: 'ib', 'aria-label': t('tooloptions'), title: t('tooloptions'), onclick: e => this.options(e) }, this.dot = h('i', { class: 'dot' })),
       B('undo', 'undo', () => this.marks?.undo()), B('redo', 'redo', () => this.marks?.redo()));
+    // fingers get their answer the moment they lift, without waiting for the browser to decide it was a tap
+    let press = null, acted = -1e9; this.tools.addEventListener('pointerdown', e => { press = e.pointerType === 'mouse' ? null : { b: e.target.closest('button'), x: e.clientX, y: e.clientY }; });
+    this.tools.addEventListener('pointerup', e => { if (press?.b && Math.hypot(e.clientX - press.x, e.clientY - press.y) < 12) { press.b.click(); acted = performance.now(); } press = null; });
+    this.tools.addEventListener('click', e => { if (e.isTrusted && performance.now() - acted < 500) { e.stopPropagation(); e.preventDefault(); } }, true);
     this.side = h('aside', { hidden: true });
     this.el = h('div', { id: 'reader', tabindex: '-1', role: 'dialog', 'aria-label': b.title, 'data-light': this.light, 'data-tool': 'sel', style: { '--cover': b.look.bg, '--coverink': inkOn(b.look.bg) } }, h('div', { class: 'room' }),
       h('header', {}, B('back', 'back', () => this.close()), h('div', { class: 'who' }, h('b', {}, b.title), h('small', {}, b.author)), B('list', 'panel', () => this.panel(this.tab ? null : 'toc')), B('find', 'find', () => this.panel('srch')), this.bm, B('view', 'view', e => this.viewMenu(e)), B('lamp', 'light', e => this.lightMenu(e)), B('info', 'info', () => this.cb.edit(b))),
@@ -187,7 +191,7 @@ class Reader {
     popover(e.currentTarget.getBoundingClientRect(), [k !== 'erase' && h('div', { class: 'row' }, dots(k === 'ink' ? this.pcolor : this.color, c => this.setColor(c), k === 'ink' ? PENS : COLORS)), SIZES[k] && h('div', { class: 'row' }, sizes(k, this.width[k], w => { this.width[k] = w; pref.set('width', this.width); })),
       k === 'erase' && seg([[false, 'er_part'], [true, 'er_whole']], this.whole, v => pref.set('whole', this.whole = v)), this.drawing && (this.penSeen || navigator.maxTouchPoints > 0) && [h('small', {}, t('fingerq')), seg([[true, 'f_draw'], [false, 'f_move']], this.fingerDraws, v => pref.set('finger', this.finger = v))]], { cls: 'op' });
   }
-  showRing(e) { const p = this.spot(e); this.ring.hidden = !p; if (p) { const d = Math.max(10, this.width.erase * 2 * p.v.sheet.getBoundingClientRect().width); this.ring.style.cssText = `width:${d}px;height:${d}px;left:${e.clientX - d / 2}px;top:${e.clientY - d / 2}px`; } }
+  showRing(e) { const p = this.spot(e); this.ring.hidden = !p; if (p) { const d = this.width.erase * 2; this.ring.style.cssText = `width:${d}px;height:${d}px;left:${e.clientX - d / 2}px;top:${e.clientY - d / 2}px`; } }
   spot(e) { const s = e.target.closest?.('.sheet'); if (!s) return null; const v = s.parentNode._v, r = s.getBoundingClientRect(); return { v, x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height }; }
   down(e) {
     this.from0 = [e.clientX, e.clientY, performance.now()]; this.gesture = false; const touch = e.pointerType === 'touch';
@@ -204,9 +208,9 @@ class Reader {
       end = ok => { live.remove(); if (!ok) return; const l = m.pts[m.pts.length - 1]; if (Math.hypot(tip[0] - l[0], tip[1] - l[1]) > .0006) m.pts.push(n5(press ? [...tip, l[2]] : tip)); this.marks.add(m); };
     } else {
       // work on a copy while rubbing; one undo step at the end
-      let list = this.marks.of(v.n), last = at(e); const orig = new Set(list), r = this.width.erase;
-      const rub = (x, y) => { let hitAny = false; list = list.flatMap(m => { if (m.kind === 'note') return [m]; if (!drawn(m)) { if (!hit([m], x, y, v.ratio)) return [m]; hitAny = true; return []; } const c = cut(m, x, y, r, v.ratio); if (!c) return [m]; hitAny = true; return this.whole ? [] : c.map((pts, i) => ({ ...m, id: null, pts, note: i ? '' : m.note })); }); return hitAny; };
-      const go = q => { const p = at(q), n = Math.max(1, Math.ceil(Math.hypot(p[0] - last[0], (p[1] - last[1]) * v.ratio) / (r * .7))); let any = false; for (let i = 1; i <= n; i++) any = rub(last[0] + (p[0] - last[0]) * i / n, last[1] + (p[1] - last[1]) * i / n) || any; last = p; if (any) { v.over = list; v.marks(); } this.showRing(q); };
+      let list = this.marks.of(v.n), last = at(e); const orig = new Set(list), r = this.width.erase / box.width;     /* the eraser keeps its size on the screen, so zooming in makes it finer */
+      const rub = (x, y) => { let hitAny = false; list = list.flatMap(m => { if (m.kind === 'note') return [m]; const ink = drawn(m); if (this.whole) { if (!hit([m], x, y, v.ratio, r)) return [m]; hitAny = true; return []; } const c = ink ? cut(m, x, y, r, v.ratio) : cutText(m, x, y, v, 2 / box.width); if (!c) return [m]; hitAny = true; return ink ? c.map((pts, i) => ({ ...m, id: null, pts, note: i ? '' : m.note })) : c; }); return hitAny; };
+      const go = q => { const p = at(q), n = Math.max(1, Math.ceil(Math.hypot(p[0] - last[0], (p[1] - last[1]) * v.ratio) / Math.min(r * .7, 4 / box.width))); let any = false; for (let i = 1; i <= n; i++) any = rub(last[0] + (p[0] - last[0]) * i / n, last[1] + (p[1] - last[1]) * i / n) || any; last = p; if (any) { v.over = list; v.marks(); } this.showRing(q); };
       move = go; go(e); end = ok => { v.over = null; if (e.pointerType !== 'mouse') this.ring.hidden = true; const now = new Set(list), gone = [...orig].filter(m => !now.has(m)), made = list.filter(m => !orig.has(m)).map(m => this.marks.fresh(m)); if (ok && gone.length) this.marks.step([...gone.map(m => [m, null]), ...made.map(m => [null, m])]); else v.marks(); };
     }
     const S = this.stage, mv = q => { if (q.pointerId === id) move(q); }, stop = ok => q => { if (q && q.pointerId !== id) return; S.removeEventListener('pointermove', mv); S.removeEventListener('pointerup', done); S.removeEventListener('pointercancel', drop); this.abort = null; end(ok); }, done = stop(true), drop = stop(false);

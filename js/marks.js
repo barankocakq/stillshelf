@@ -6,7 +6,7 @@ import { changed } from './folder.js';
 export const COLORS = { yellow: '#ffd84a', green: '#8fdc7a', pink: '#ff9bb8', blue: '#8cc6ff' };
 export const INKS = { yellow: '#c98a00', green: '#1f8a4c', pink: '#d6336c', blue: '#1c4fc4', black: '#22242b', red: '#d22f27' };
 export const PENS = Object.fromEntries(['black', 'blue', 'red', 'green'].map(k => [k, INKS[k]]));
-export const SIZES = { ink: [1.6, 2.6, 4.5, 7.5], free: [14, 22, 34], erase: [.008, .018, .036] };
+export const SIZES = { ink: [1.6, 2.6, 4.5, 7.5], free: [14, 22, 34], erase: [5, 9, 17] };
 export const drawn = m => m.kind === 'ink' || m.kind === 'free';
 export const topOf = m => m.rects?.[0]?.[1] ?? m.y ?? m.pts?.[0]?.[1] ?? 0;
 const NS = 'http://www.w3.org/2000/svg';
@@ -70,6 +70,7 @@ export function hit(marks, x, y, ratio, r = .008) {
 }
 /** What is left of a stroke after an eraser of radius r passes (x, y): null = untouched, else the remaining pieces. */
 export function cut(m, x, y, r, ratio) {
+  if (!hit([m], x, y, ratio, r)) return null;
   const q = r + (m.w || 2.6) / 2000, D = [];
   m.pts.forEach((p, i) => {
     const a = m.pts[i - 1]; if (a) { const n = Math.min(400, Math.floor(Math.hypot(p[0] - a[0], (p[1] - a[1]) * ratio) / (q / 3))); for (let k = 1; k < n; k++) D.push(p.map((v, j) => +(a[j] + (v - a[j]) * k / n).toFixed(5))); }
@@ -77,7 +78,22 @@ export function cut(m, x, y, r, ratio) {
   });
   const out = [[]]; let gone = false;
   for (const p of D) if (Math.hypot(p[0] - x, (p[1] - y) * ratio) < q) { gone = true; if (out[out.length - 1].length) out.push([]); } else out[out.length - 1].push(p);
-  return gone ? out.filter(c => c.length > 2) : null;
+  // crumbs shorter than the eraser's edge go too, so nothing is left as dust
+  const long = c => c.reduce((s, p, i) => i ? s + Math.hypot(p[0] - c[i - 1][0], (p[1] - c[i - 1][1]) * ratio) : 0, 0);
+  return gone ? out.filter(c => c.length > 2 && long(c) > q * .5) : null;
+}
+const wordsOf = new WeakMap();
+/** The same for a text mark, word by word: the words under (x, y) lose their mark, the rest keep theirs. */
+export function cutText(m, x, y, view, px) {
+  let W = wordsOf.get(m); if (!W) wordsOf.set(m, W = view.words(m)); if (!W.length) return hit([m], x, y, view.ratio) ? [] : null;
+  const near = ({ r: [a, b, w, hh] }) => x > a - px && x < a + w + px && y > b - hh * .2 && y < b + hh * 1.2;
+  if (!W.some(near)) return null; const runs = [[]];
+  for (const w of W) if (near(w)) { if (runs[runs.length - 1].length) runs.push([]); } else runs[runs.length - 1].push(w);
+  return runs.filter(r => r.length).map((run, i) => {
+    const rects = []; let line = -1;
+    for (const w of run) { const l = rects[rects.length - 1]; if (w.line === line) l[2] = +(w.r[0] + w.r[2] - l[0]).toFixed(5); else { rects.push([...w.r]); line = w.line; } }
+    const p = { ...m, id: null, rects, text: run.map(w => w.s).join(' ').replace(/(\p{Ll})- (?=\p{Ll})/gu, '$1'), note: i ? '' : m.note }; wordsOf.set(p, run); return p;
+  });
 }
 
 /** Selected text, page by page: [{page, rects, text}] */
@@ -112,7 +128,7 @@ export function readSelection(views) {
 }
 const light = (e, i) => { for (const [k, x] of [...e.parentNode.querySelectorAll('.' + e.classList[0])].entries()) x.classList.toggle('on', k === i); };
 export const dots = (cur, pick, set = COLORS) => Object.keys(set).map((c, i) => h('button', { type: 'button', class: 'dot' + (c === cur ? ' on' : ''), 'aria-label': t(c), title: t(c), style: { '--c': set[c] }, onclick: e => { light(e.currentTarget, i); pick(c); } }));
-export const sizes = (kind, cur, pick) => SIZES[kind].map((w, i) => h('button', { type: 'button', class: 'sz' + (w === cur ? ' on' : ''), 'aria-label': `${t('width')} ${i + 1}`, title: `${t('width')} ${i + 1}`, onclick: e => { light(e.currentTarget, i); pick(w); } }, h('i', { style: { '--s': (kind === 'erase' ? 8 + i * 8 : kind === 'free' ? 8 + i * 6 : 3 + i * 3.4) + 'px' } })));
+export const sizes = (kind, cur, pick) => SIZES[kind].map((w, i) => h('button', { type: 'button', class: 'sz' + (w === cur ? ' on' : ''), 'aria-label': `${t('width')} ${i + 1}`, title: `${t('width')} ${i + 1}`, onclick: e => { light(e.currentTarget, i); pick(w); } }, h('i', { style: { '--s': (kind === 'erase' ? 9 + i * 7 : kind === 'free' ? 8 + i * 6 : 3 + i * 3.4) + 'px' } })));
 
 /** Change one mark: colour, style or thickness, note, copy, delete. */
 export function markCard(marks, m, box, focus) {
