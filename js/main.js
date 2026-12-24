@@ -9,6 +9,7 @@ import * as folder from './folder.js';
 import { desk, onDesk } from './desktop.js';
 import { guide } from './guide.js';
 import { initNotes, loadNotes } from './notes.js';
+import { shelves } from './shelves.js';
 
 setLang(pref.get('lang', (navigator.language || '').toLowerCase().startsWith('tr') ? 'tr' : 'en'));
 const words = () => {
@@ -23,11 +24,11 @@ function setTab(k) {
   document.body.dataset.tab = k; for (const b of document.querySelectorAll('#tabs button')) { b.classList.toggle('on', b.dataset.tab === k); b.setAttribute('aria-pressed', b.dataset.tab === k); }
   const s = $('#search'); if (s.value) { s.value = ''; s.dispatchEvent(new Event('input')); } s.placeholder = t(k === 'notes' ? 'nsearch' : 'search'); s.setAttribute('aria-label', s.placeholder); if (k === 'notes') loadNotes();
 }
-const add = files => lib.addFiles(files, draw).then(nag);
+const add = (files, to) => lib.addFiles(files, draw, to).then(() => { draw(); nag(); });
 
 const day = ms => new Intl.DateTimeFormat(getLang(), { day: 'numeric', month: 'long', year: 'numeric' }).format(ms);
 let setd = null;
-const VERSION = '1.3';
+const VERSION = '1.4';
 function settings() {
   const again = () => { if (setd?.open) { const y = setd.scrollTop; setd.close(); settings(); setd.scrollTop = y; } }, B = (label, onclick, x = {}) => h('button', { type: 'button', onclick, ...x }, label);
   const file = h('input', { type: 'file', id: 'zipfile', accept: '.zip', hidden: true, onchange: async e => { const f = e.target.files[0]; setd.close(); if (f) { await lib.restore(f); draw(); } } });
@@ -67,7 +68,7 @@ let over = 0; const hasFiles = e => [...(e.dataTransfer?.types || [])].includes(
 addEventListener('dragenter', e => { if (hasFiles(e)) { over++; document.body.classList.add('over'); } });
 addEventListener('dragleave', e => { if (hasFiles(e) && --over <= 0) { over = 0; document.body.classList.remove('over'); } });
 addEventListener('dragover', e => { if (hasFiles(e)) e.preventDefault(); });
-addEventListener('drop', e => { if (!hasFiles(e)) return; e.preventDefault(); over = 0; document.body.classList.remove('over'); add(e.dataTransfer.files); });
+addEventListener('drop', e => { if (!hasFiles(e)) return; e.preventDefault(); over = 0; document.body.classList.remove('over'); add([...e.dataTransfer.files], e.target.closest?.('[data-shelf]')?.dataset.shelf); });
 
 // the empty shelf still looks like a shelf
 const cloth = ['#1c2a63', '#7a2333', '#e9b23a', '#1f5a4c', '#f0532d', '#2f6690', '#3b3f46', '#a63d57', '#8cc0d8', '#8a6a1f', '#6a4a7c', '#d98c6a'];
@@ -77,6 +78,6 @@ for (const b of document.querySelectorAll('#tabs button')) b.addEventListener('c
 await store.openStore(); await lib.load();
 document.body.classList.remove('boot'); draw(); nag();
 const fresh = () => { nag(); const f = document.activeElement; if (setd?.open && !(f && /INPUT|SELECT/.test(f.tagName))) { setd.close(); settings(); } };
-onDesk(fresh); folder.initFolder(() => lib.books, nag);
+onDesk(fresh); folder.initFolder(() => lib.books, nag, () => ({ shelves }));
 if (store.volatile) { $('#warn').textContent = t('volatile'); $('#warn').hidden = false; }
 window.launchQueue?.setConsumer(async p => { if (p.files?.length) add(await Promise.all(p.files.map(f => f.getFile()))); });

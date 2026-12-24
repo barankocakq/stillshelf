@@ -7,8 +7,9 @@ export const canFolder = !hosted && 'showDirectoryPicker' in window;
 let dir = null, timer, busy = null, again = false, getBooks = () => [], told = () => {};
 export const state = { on: false, asks: false, name: '', at: 0 };
 
-export async function initFolder(books, onChange) {
-  getBooks = books; told = onChange; if (!canFolder) return;
+let more = () => ({});
+export async function initFolder(books, onChange, extra) {
+  if (extra) more = extra; getBooks = books; told = onChange; if (!canFolder) return;
   const r = await store.get('files', '_folder').catch(() => null); if (!r) return;
   dir = r.dir; state.name = dir.name; state.at = r.at || 0;
   const p = await dir.queryPermission({ mode: 'readwrite' }).catch(() => 'denied');
@@ -35,7 +36,7 @@ async function write() {
         const c = await store.get('covers', b.id); if (c) { const old = await cov.getFileHandle(b.id + '.jpg').then(h => h.getFile()).catch(() => null); if (old?.size !== c.blob.size) await file(cov, b.id + '.jpg', c.blob); }
       }
       // the list goes last, so it never names a file that is not there yet
-      await file(dir, 'library.json', JSON.stringify({ app: 'stillshelf', v: 1, books, marks: await store.all('marks') }));
+      await file(dir, 'library.json', JSON.stringify({ app: 'stillshelf', v: 1, books, marks: await store.all('marks'), ...more() }));
       state.at = Date.now(); await store.put('files', { id: '_folder', dir, at: state.at });
     } catch (e) { console.error(e); state.on = false; state.asks = !!dir; toast(t('folderbad')); }
     busy = null; told(); if (again) { again = false; changed(); }

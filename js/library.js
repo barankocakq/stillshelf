@@ -7,9 +7,10 @@ import { zip, unzip } from './zip.js';
 import { uid, toast, hosted, pref, saveFile, h, wait } from './util.js';
 import { t } from './i18n.js';
 import { changed } from './folder.js';
+import { shelves, loadShelves, askShelf, ensure } from './shelves.js';
 
 export let books = [];
-export const load = async () => { books = await store.all('books'); };
+export const load = async () => { books = await store.all('books'); await loadShelves(books); };
 const toJpeg = (c, q = .86) => new Promise(ok => c.toBlob(ok, 'image/jpeg', q));
 const urls = new Map();
 export async function coverUrl(id) {
@@ -30,9 +31,11 @@ async function fingerprint(f) {
   if (!crypto.subtle) return f.size + ':' + f.name;
   return f.size + ':' + [...new Uint8Array(await crypto.subtle.digest('SHA-1', part))].map(x => x.toString(16).padStart(2, '0')).join('');
 }
-export async function addFiles(list, onAdd) {
+export async function addFiles(list, onAdd, start) {
   const files = [...list].filter(f => /\.pdf$/i.test(f.name) || f.type === 'application/pdf'); let n = 0;
   if (!files.length) return toast(t('notpdf'));
+  const place = await askShelf(files.map(f => ({ name: f.name })), { start: start || pref.get('lastshelf', '') }); if (!place) return;
+  const used = place.find(Boolean); if (used) { pref.set('lastshelf', used); pref.set('group', 'topic'); }
   store.keep();
   for (const [i, f] of files.entries()) {
     toast(t('adding', i + 1, files.length), true); let doc;
@@ -41,7 +44,7 @@ export async function addFiles(list, onAdd) {
       if (twin) { toast(t('dup', twin.title)); await wait(files.length > 1 ? 700 : 1600); continue; }
       const o = await openPdf(f); doc = o.doc;
       const d = await readDetails(doc, f.name), v = (await doc.getPage(1)).getViewport({ scale: 1 });
-      const b = { id: uid('b'), mark, file: f.name, size: f.size, pages: doc.numPages, pw: Math.round(v.width), ph: Math.round(v.height), title: d.title, author: d.author, year: d.year, publisher: '', topic: '', isbn: d.isbn, kind: d.kind, scanned: d.scanned, status: 'unread', page: 1, added: Date.now(), opened: 0, bookmarks: [], ...(o.password && { password: o.password }) };
+      const b = { id: uid('b'), mark, file: f.name, size: f.size, pages: doc.numPages, pw: Math.round(v.width), ph: Math.round(v.height), title: d.title, author: d.author, year: d.year, publisher: '', topic: place[i], isbn: d.isbn, kind: d.kind, scanned: d.scanned, status: 'unread', page: 1, added: Date.now(), opened: 0, bookmarks: [], ...(o.password && { password: o.password }) };
       await setCover(b, await pageCanvas(doc, 1, 480), 'page');
       await store.put('files', { id: b.id, blob: new Blob([f], { type: 'application/pdf' }) });
       await save(b); books.push(b); n++; onAdd(b);
@@ -59,10 +62,17 @@ async function complete(b) {
   await save(b); return true;
 }
 
+/** Put books on a shelf ('' = none). */
+export async function moveTo(list, name) { if (name) ensure(name); for (const b of list) { b.topic = name; await save(b); } }
+/** Ask once for every book that has no shelf yet. */
+export async function placeLoose(done) {
+  const L = books.filter(b => !b.topic), p = await askShelf(L.map(b => ({ name: b.title, book: b })), { start: pref.get('lastshelf', ''), adding: false }); if (!p) return;
+  for (const [i, b] of L.entries()) await moveTo([b], p[i]); done();
+}
 export async function backup() {
   toast(t('backing'), true);
   const files = [], marks = await store.all('marks');
-  files.push({ name: 'library.json', data: JSON.stringify({ app: 'stillshelf', v: 1, books, marks }) });
+  files.push({ name: 'library.json', data: JSON.stringify({ app: 'stillshelf', v: 1, books, marks, shelves }) });
   for (const b of books) {
     const f = await store.get('files', b.id), c = await store.get('covers', b.id);
     if (f) files.push({ name: `pdf/${b.id}.pdf`, data: f.blob }); if (c) files.push({ name: `covers/${b.id}.jpg`, data: c.blob });
@@ -87,5 +97,6 @@ export async function restore(from) {
       await save(b); books.push(b);
     } catch (e) { console.error(e); return toast(t('full')); }
   }
+  await loadShelves(books, Array.isArray(data.shelves) ? data.shelves : []);
   toast(t('restored', n));
 }

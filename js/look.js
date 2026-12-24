@@ -1,6 +1,7 @@
 // A PDF has no spine. Its colour and artwork come from the cover, its thickness from the page count.
-import { h, hash, clamp } from './util.js';
-export const CLOTH = ['#1c2a63', '#7a2333', '#1f5a4c', '#b4552d', '#3b3f46', '#6a4a7c', '#8a6a1f', '#2f6690', '#a63d57', '#4d5d2c'];
+import { h, hash, clamp, CLOTH } from './util.js';
+import { find, THEMES } from './shelves.js';
+export { CLOTH } from './util.js';
 export const STYLES = ['solid', 'band', 'art', 'label'];
 const hex = a => '#' + a.map(v => clamp(Math.round(v), 0, 255).toString(16).padStart(2, '0')).join('');
 export const rgb = s => [1, 3, 5].map(i => parseInt(s.slice(i, i + 2), 16));
@@ -37,12 +38,19 @@ export function spineSize(b) {
   const j = hash(b.id) % 13 - 6;
   return { w: Math.round(clamp(20 + b.pages * .05, 24, 64)), h: Math.round(clamp(118 + (b.ph || 700) * .085 + j, 150, 200)) };
 }
-export function spine(b) {
-  const { w, h: H } = spineSize(b), L = b.look, bg = L.bg, short = b.title.split(/[:：–—]|\s-\s/)[0].trim() || b.title;
+/** The binding a shelf gives a book: the shelf colour closest to its cover, so books stay recognisable and still belong together. */
+function bound(b, sh) {
+  const T = THEMES[sh.theme], c = rgb(b.look.bg), far = p => { const q = rgb(p); return Math.hypot((c[0] - q[0]) * .9, (c[1] - q[1]) * 1.2, (c[2] - q[2]) * .8); };
+  const near = [...T.pal].sort((x, y) => far(x) - far(y)), i = b.look.plain ? hash(b.id) % T.pal.length : hash(b.id) >> 2 & 1, bg = b.look.plain ? T.pal[i] : near[i];
+  return { bg, style: 'th b-' + T.bind, two: T.pal[(T.pal.indexOf(bg) + 2) % T.pal.length] };
+}
+export function spine(b, sh = find(b.topic)) {
+  const L = sh?.match && THEMES[sh.theme] && !b.look.locked ? bound(b, sh) : b.look, th = L.style.startsWith('th');
+  const { w, h: H } = spineSize(b), bg = L.bg, short = b.title.split(/[:：–—]|\s-\s/)[0].trim() || b.title;
   // the largest type that still fits the title along the spine, on two lines when the spine is wide enough
-  const art = clamp(1 - (short.length * 7.6 + 30) / H, .1, .34), room = L.style === 'art' ? H * (1 - art) - 20 : L.style === 'label' ? H * .74 - 30 : H - 42, longest = Math.max(...short.split(' ').map(x => x.length));
+  const art = clamp(1 - (short.length * 7.6 + 30) / H, .1, .34), room = th ? H - 70 : L.style === 'art' ? H * (1 - art) - 20 : L.style === 'label' ? H * .74 - 30 : H - 42, longest = Math.max(...short.split(' ').map(x => x.length));
   const fit = n => Math.min(w * (n > 1 ? .36 : .52), 20, room * (n > 1 ? .86 : 1) / (Math.max(short.length / n, longest) * .56)), lines = w >= 38 && fit(2) > fit(1) ? 2 : 1, fs = clamp(fit(lines), 13, 20);
-  return h('span', { class: `spine s-${L.style}${lines > 1 ? ' two2' : ''}`, style: { '--w': w + 'px', '--h': H + 'px', '--bg': bg, '--fg': inkOn(bg), '--fs': fs + 'px', '--n': lines, '--a': art * 100 + '%', '--ff': hash(b.id) >> 3 & 1 ? 'var(--serif)' : 'var(--sans)' } },
+  return h('span', { class: `spine s-${L.style}${lines > 1 ? ' two2' : ''}`, style: { '--w': w + 'px', '--h': H + 'px', '--bg': bg, '--fg': inkOn(bg), '--fs': fs + 'px', '--n': lines, '--a': art * 100 + '%', '--b2': L.two || bg, '--ff': hash(b.id) >> 3 & 1 ? 'var(--serif)' : 'var(--sans)' } },
     (L.style === 'art' || L.style === 'label') && h('i', { class: 'art', style: { 'background-image': `url(${L.strip})` } }),
     h('span', { class: 'tx' }, h('b', {}, short), b.author && w >= 26 && short.length * fs * .56 / lines + b.author.length * 6.5 < room && h('small', {}, b.author.split(/[,;&]/)[0])));
 }

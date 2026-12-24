@@ -86,3 +86,5 @@ export const pref = {
   get(k, d) { try { const v = localStorage.getItem('stillshelf.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
   set(k, v) { try { localStorage.setItem('stillshelf.' + k, JSON.stringify(v)); } catch {} }
 };
+/** Cloth colours for books whose cover is plain paper. */
+export const CLOTH = ['#1c2a63', '#7a2333', '#1f5a4c', '#b4552d', '#3b3f46', '#6a4a7c', '#8a6a1f', '#2f6690', '#a63d57', '#4d5d2c'];
