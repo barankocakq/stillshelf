@@ -1,0 +1,19 @@
+STILLSHELF'İ KENDİ ADRESİNDE YAYINLAMA (GitHub Pages, ücretsiz)
+
+1. github.com'da ücretsiz hesap aç, "New repository" ile herkese açık (Public) bir depo oluştur. Adı: stillshelf
+2. "uploading an existing file" bağlantısına bas. Bu klasörün İÇİNDEKİ her şeyi (index.html, sw.js, css, js, fonts, icons, vendor, ...) sürükleyip bırak, "Commit changes" de.
+3. Settings > Pages bölümünde Branch olarak "main" ve "/ (root)" seç, Save'e bas.
+4. Birkaç dakika sonra uygulama şu adreste açılır: https://KULLANICI-ADIN.github.io/stillshelf/
+
+ÇEVRİMDIŞI VE MASAÜSTÜ
+Adresi bir kez internete bağlıyken aç. Ayarlar'da "Çevrimdışı okumaya hazır" yazısını gör, sonra "Masaüstüne kur"a bas.
+iPhone'da: Paylaş, Ana Ekrana Ekle.
+
+VERİLER
+Herkes kendi boş rafıyla başlar. Kitaplar ve notlar herkesin kendi cihazında kalır; sen onları göremezsin.
+PDF'lerini bu klasöre koyma: depo herkese açıktır.
+
+YENİ SÜRÜM
+Güncel dosyaları aynı depoya, eskilerin üstüne yükle. Kitaplar silinmez. Yeni sürüm ikinci açılışta görünür.
+
+Not: index.html dosyasına çift tıklayarak açmak çalışmaz, uygulamanın bir web adresinden açılması gerekir.

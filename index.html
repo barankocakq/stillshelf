@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Stillshelf</title>
+<meta name="claude:search" content="Stillshelf is a personal PDF library and reader. PDFs become books with covers and spines on a colourful shelf, and open as a two-page book with turning pages, or as a plain scroll. Readers highlight, underline, strike through, draw and write notes, search, filter and back up. Also: ebook reader, digital bookshelf, PDF annotator.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Your PDFs as books on a shelf. Read, highlight and take notes; files never leave your device.">
+<meta name="theme-color" content="#ffffff">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/reader.css">
+</head>
+<body class="boot">
+<header id="top">
+  <div class="brand">
+    <svg viewBox="4 10 92 90" width="42" height="42" aria-hidden="true"><g class="lk"><rect x="12" y="34" width="11" height="43" rx="1.5"/><rect x="33" y="14" width="14" height="63" rx="1.5"/><rect x="78" y="26" width="11" height="50" rx="1.5" transform="rotate(-12 78 76)"/><rect x="6" y="76" width="88" height="7" rx="1"/></g><g class="ls"><rect x="25" y="24" width="6" height="53"/><rect x="58" y="28" width="9" height="49"/></g><path class="la" d="M49 20H56V97L52.500 92.500L49 97Z"/></svg>
+    <h1>Stillshelf</h1>
+  </div>
+  <input id="search" type="search" autocomplete="off">
+  <button type="button" class="main addbtn" data-t="add">PDF ekle</button>
+  <button type="button" class="ib" id="viewbtn"></button>
+  <button type="button" class="ib helpbtn" data-l="help"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M9 9.2a3 3 0 1 1 4.3 2.7c-.9.5-1.3 1-1.3 2M12 17v.01M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z"/></svg></button>
+  <button type="button" class="ib" id="setbtn" data-l="settings"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 4.500v5M9 14.500v5"/></svg></button>
+</header>
+<p id="warn" hidden></p>
+<main>
+  <div id="filters"></div>
+  <div id="line"><span id="count"></span><span id="resume"></span></div>
+  <div id="nag" hidden></div>
+  <div id="shelves"></div>
+  <section id="blank">
+    <div class="ghosts" aria-hidden="true"></div>
+    <h2 data-t="emptyT">Rafın hazır, kitaplar sende</h2>
+    <p data-t="emptyP"></p>
+    <button type="button" class="main addbtn" data-t="add">PDF ekle</button>
+    <button type="button" class="helpbtn" data-t="help">Nasıl kullanılır</button>
+  </section>
+</main>
+<div id="dropzone" aria-hidden="true"><span data-t="drop"></span></div>
+<div id="toast" role="status"></div>
+<input id="pick" type="file" accept="application/pdf,.pdf" multiple hidden>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
