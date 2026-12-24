@@ -1,5 +1,5 @@
 // The open book: two facing pages that turn, or a plain scroll; light, tools, notes and search.
-import { $, h, ibtn, icon, clamp, calm, toast, pref, popover, closePop, popOpen, fold, copyText, wait } from './util.js';
+import { $, h, ibtn, icon, clamp, calm, toast, pref, popover, closePop, popOpen, popShut, fold, copyText, wait } from './util.js';
 import { t } from './i18n.js';
 import * as store from './store.js';
 import { save, coverUrl } from './library.js';
@@ -8,6 +8,7 @@ import { inkOn } from './look.js';
 import { PageView } from './page.js';
 import { Marks, readSelection, markCard, dots, sizes, hit, cut, cutText, drawn, topOf, strokeOf, exportNotes, COLORS, INKS, PENS, SIZES } from './marks.js';
 import { Hands } from './gestures.js';
+import { Palette } from './palette.js';
 
 let R = null;
 const LIGHTS = ['day', 'window', 'lamp', 'night'];
@@ -32,7 +33,7 @@ class Reader {
   textOf(n) { if (!this.texts.has(n)) this.texts.set(n, this.doc.getPage(n).then(p => p.getTextContent())); return this.texts.get(n); }
   async start() {
     const b = this.b; this.ui(); document.body.append(this.el); document.documentElement.classList.add('reading'); this.keys = e => this.key(e); addEventListener('keydown', this.keys); this.el.focus();
-    this.onsize = later(() => this.layout()); addEventListener('resize', this.onsize);
+    this.onsize = later(() => { this.bar.apply(); this.layout(); }); addEventListener('resize', this.onsize);
     const fly = this.fly(true);
     try {
       const [f, ms] = await Promise.all([store.get('files', b.id), store.marksOf(b.id)]);
@@ -55,17 +56,18 @@ class Reader {
     // fingers get their answer the moment they lift, without waiting for the browser to decide it was a tap
     let press = null, acted = -1e9; this.tools.addEventListener('pointerdown', e => { press = e.pointerType === 'mouse' ? null : { b: e.target.closest('button'), x: e.clientX, y: e.clientY }; });
     this.tools.addEventListener('pointerup', e => { if (press?.b && Math.hypot(e.clientX - press.x, e.clientY - press.y) < 12) { press.b.click(); acted = performance.now(); } press = null; });
-    this.tools.addEventListener('click', e => { if (e.isTrusted && performance.now() - acted < 500) { e.stopPropagation(); e.preventDefault(); } }, true);
+    this.tools.addEventListener('click', e => { if (e.isTrusted && performance.now() - Math.max(acted, this.bar.dropped || -1e9) < 500) { e.stopPropagation(); e.preventDefault(); } }, true);
     this.side = h('aside', { hidden: true });
     this.el = h('div', { id: 'reader', tabindex: '-1', role: 'dialog', 'aria-label': b.title, 'data-light': this.light, 'data-tool': 'sel', style: { '--cover': b.look.bg, '--coverink': inkOn(b.look.bg) } }, h('div', { class: 'room' }),
       h('header', {}, B('back', 'back', () => this.close()), h('div', { class: 'who' }, h('b', {}, b.title), h('small', {}, b.author)), B('list', 'panel', () => this.panel(this.tab ? null : 'toc')), B('find', 'find', () => this.panel('srch')), this.bm, B('view', 'view', e => this.viewMenu(e)), B('lamp', 'light', e => this.lightMenu(e)), B('info', 'info', () => this.cb.edit(b))),
       this.stage, this.tools, h('button', { type: 'button', class: 'turn l', 'aria-label': t('prev'), onclick: () => this.turn(-1) }, icon('back', 30)), h('button', { type: 'button', class: 'turn r', 'aria-label': t('next'), onclick: () => this.turn(1) }, icon('fwd', 30)),
       h('footer', {}, B('minus', 'zoomout', () => this.setZoom(this.zoom / 1.2)), B('plus', 'zoomin', () => this.setZoom(this.zoom * 1.2)), this.slide, h('span', { class: 'no' }, this.num, h('span', {}, `/ ${b.pages}`))), this.side);
-    this.setTool('sel');
+    this.bar = new Palette(this.tools, this.el, () => this.layout()); this.setTool('sel');
     const S = this.stage; this.ring = h('i', { class: 'ring', hidden: true }); this.el.append(this.ring);
-    S.addEventListener('pointerdown', e => this.down(e)); S.addEventListener('pointermove', e => { if (e.pointerType === 'touch') this.hands.move(e); else if (this.tool === 'erase') this.showRing(e); });
+    S.addEventListener('pointerdown', e => this.down(e)); S.addEventListener('pointermove', e => { if (e.pointerType === 'touch' || this.held && e.buttons & 1) this.hands.move(e); else { if (this.tool === 'erase') this.showRing(e); if (e.pointerType === 'mouse') this.hover(e); } });
+    S.addEventListener('mousedown', e => { if (this.held) e.preventDefault(); });   // a press on blank paper starts no text selection
     S.addEventListener('pointerup', e => { if (e.pointerType === 'pen') this.hands.pen(false); if (this.hands.up(e)) { this.drew = false; this.gesture = true; } setTimeout(() => this.up(e), 0); });
-    S.addEventListener('pointercancel', e => { if (e.pointerType === 'pen') this.hands.pen(false); this.hands.up(e, true); }); S.addEventListener('pointerleave', () => { this.ring.hidden = true; });
+    S.addEventListener('pointercancel', e => { if (e.pointerType === 'pen') this.hands.pen(false); this.hands.up(e, true); }); S.addEventListener('pointerleave', () => { this.ring.hidden = true; delete S.dataset.at; });
     S.addEventListener('touchstart', e => { if (e.touches.length > 1 && e.cancelable) e.preventDefault(); }, { passive: false }); S.addEventListener('gesturestart', e => e.preventDefault());
     this.stage.addEventListener('wheel', e => this.wheel(e), { passive: false }); this.stage.addEventListener('scroll', () => this.scrolled(), { passive: true });
     this.selTimer = 0; this.onsel = () => { clearTimeout(this.selTimer); if (matchMedia('(pointer:coarse)').matches) this.selTimer = setTimeout(() => this.selected(), 500); }; document.addEventListener('selectionchange', this.onsel);
@@ -183,7 +185,7 @@ class Reader {
   // ---- marking
   touchRule() { this.el.dataset.ta = this.nativePan ? 'pan' : 'none'; }
   setTool(k) { this.tool = k; if (this.el) { this.el.dataset.tool = k; this.touchRule(); } this.ring && (this.ring.hidden = true); this.showColor(); for (const b of this.tools.querySelectorAll('[data-k]')) { b.classList.toggle('on', b.dataset.k === k); b.setAttribute('aria-pressed', b.dataset.k === k); } if (k === 'note') toast(t('notehint')); }
-  showColor() { this.dot.style.setProperty('--c', this.tool === 'ink' ? INKS[this.pcolor] : COLORS[this.color]); }
+  showColor() { const c = this.tool === 'ink' ? INKS[this.pcolor] : COLORS[this.color]; this.dot.style.setProperty('--c', c); this.bar?.show(this.tool, ['sel', 'erase'].includes(this.tool) ? null : c); }
   setColor(c) { if (this.tool === 'ink') pref.set('pcolor', this.pcolor = c); else pref.set('color', this.color = c); this.showColor(); }
   /** Colour, thickness and touch settings of the tool in hand. */
   options(e) {
@@ -193,7 +195,19 @@ class Reader {
   }
   showRing(e) { const p = this.spot(e); this.ring.hidden = !p; if (p) { const d = this.width.erase * 2; this.ring.style.cssText = `width:${d}px;height:${d}px;left:${e.clientX - d / 2}px;top:${e.clientY - d / 2}px`; } }
   spot(e) { const s = e.target.closest?.('.sheet'); if (!s) return null; const v = s.parentNode._v, r = s.getBoundingClientRect(); return { v, x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height }; }
+  /** True where a mouse press is not meant for words, a mark or a drawing: the room around the book, margins, empty and scanned paper. */
+  bare(e) {
+    const S = this.stage, b = S.getBoundingClientRect(); if (e.clientX - b.left > S.clientWidth || e.clientY - b.top > S.clientHeight || e.target.closest?.('.pin')) return false;   // scrollbars, note pins
+    const p = this.spot(e); if (!p) return true; if (this.drawing || this.tool === 'note' || hit(this.marks.of(p.v.n), p.x, p.y, p.v.ratio)) return false; if (e.target.closest('.textLayer span')) return false;
+    for (const s of p.v.el.querySelectorAll('.textLayer span:not(.markedContent)')) { const r = s.getBoundingClientRect(); if (r.width && e.clientX > r.left - 18 && e.clientX < r.right + 18 && e.clientY > r.top - 9 && e.clientY < r.bottom + 9 && s.textContent.trim()) return false; }
+    return true;
+  }
+  sideOf(x) { const r = this.bookEl.getBoundingClientRect(); return x < r.left + r.width / 2 ? -1 : 1; }
+  hover(e) { if (this.hv || e.buttons) return; this.hv = requestAnimationFrame(() => { this.hv = 0; if (this.gone || !this.marks || !this.doc) return; const S = this.stage; if (!this.bare(e)) return delete S.dataset.at; if (this.scroll || this.zoom > 1) S.dataset.at = 'hand'; else { const d = this.sideOf(e.clientX); this.next(d) ? S.dataset.at = d < 0 ? 'l' : 'r' : delete S.dataset.at; } }); }
   down(e) {
+    this.held = false; if (e.pointerType === 'mouse' && e.button === 0 && this.doc && this.marks && this.bare(e)) {
+      this.held = true; this.calmed = !getSelection().isCollapsed || performance.now() - popShut < 60; getSelection().removeAllRanges(); if (/^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName)) this.el.focus({ preventScroll: true }); this.stage.setPointerCapture(e.pointerId); this.hands.down(e);
+    }
     this.from0 = [e.clientX, e.clientY, performance.now()]; this.gesture = false; const touch = e.pointerType === 'touch';
     if (e.pointerType === 'pen') { if (!this.penSeen) { pref.set('pen', this.penSeen = true); if (this.drawing && this.finger == null) toast(t('penfound')); } this.abort?.(); this.hands.pen(true); }
     if (touch) { this.hands.down(e); if (this.hands.on.size !== 1 || !this.fingerDraws) return; }
@@ -219,7 +233,9 @@ class Reader {
   up(e) {
     if (this.gesture) { this.gesture = false; return; } if (this.drew) { this.drew = false; return; } if (this.gone) return; const [x0, y0, t0] = this.from0 || [0, 0, 0], dx = e.clientX - x0, dy = e.clientY - y0;
     if (!getSelection().isCollapsed) return this.selected();
-    if (Math.hypot(dx, dy) > 6 || e.target.closest('.pin')) return; const p = this.spot(e), found = p && this.tool !== 'note' && !this.drawing && hit(this.marks.of(p.v.n), p.x, p.y, p.v.ratio);
+    if (Math.hypot(dx, dy) > 6 || e.target.closest('.pin')) return;
+    if (this.held) { this.held = false; if (this.tool === 'note') this.setTool('sel'); else if (!this.calmed && !this.scroll && this.zoom === 1) this.turn(this.sideOf(e.clientX)); return; }   // the first click only puts away a selection or a small window
+    const p = this.spot(e), found = p && this.tool !== 'note' && !this.drawing && hit(this.marks.of(p.v.n), p.x, p.y, p.v.ratio);
     if (e.pointerType === 'touch' && !this.scroll && !found && this.tool !== 'note' && performance.now() - t0 < 400) {
       const b = this.stage.getBoundingClientRect(), k = (e.clientX - b.left) / b.width, now = performance.now(), again = this.tap && now - this.tap[0] < 320 && Math.hypot(e.clientX - this.tap[1], e.clientY - this.tap[2]) < 30; this.tap = again ? null : [now, e.clientX, e.clientY];
       if (this.zoom === 1 && (k < .15 || k > .85)) return this.turn(k < .5 ? -1 : 1);

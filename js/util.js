@@ -61,7 +61,8 @@ export function popover(box, kids, { cls = '', done, below = false } = {}) {
   e.style.top = clamp(y, 8, Math.max(8, innerHeight - hh - 8)) + 'px';
   return e;
 }
-addEventListener('pointerdown', e => { if (pop && !pop.contains(e.target)) closePop(); }, true);
+export let popShut = -1e9;   // when a press last closed a small window
+addEventListener('pointerdown', e => { if (pop && !pop.contains(e.target)) { closePop(); popShut = performance.now(); } }, true);
 
 let dl; if (hosted) dl = window.claude.use('downloads').catch(() => null);
 export async function saveFile(filename, data) {

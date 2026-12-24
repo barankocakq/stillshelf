@@ -1,5 +1,5 @@
 // Fingers on the page: swipe to turn with the sheet following the hand, two fingers to zoom and move, a drag to pan when zoomed.
-// A pen never gets here; while it writes, and just after, touches are taken for the palm and ignored.
+// The mouse comes here too when it takes hold of blank paper. A pen never does; while it writes, and just after, touches are taken for the palm and ignored.
 import { clamp } from './util.js';
 export class Hands {
   constructor(r) { this.r = r; this.on = new Map(); this.palm = new Set(); this.mode = null; this.penAt = -1e9; }
@@ -8,7 +8,7 @@ export class Hands {
   down(e) {
     if (this.penDown || performance.now() - this.penAt < 350) { this.palm.add(e.pointerId); return; }
     cancelAnimationFrame(this.glide); const now = performance.now();
-    this.on.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t: now, vx: 0, vy: 0, at: now });
+    this.on.set(e.pointerId, { mouse: e.pointerType === 'mouse', x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t: now, vx: 0, vy: 0, at: now });
     if (this.on.size === 1) { this.mode = getSelection().isCollapsed ? null : 'none'; return; }
     if (this.on.size === 2) { this.r.abort?.(); this.drag?.end(false); this.drag = null; this.startPinch(); }
   }
@@ -19,9 +19,9 @@ export class Hands {
     const X = p.x - p.x0, Y = p.y - p.y0, r = this.r;
     if (!this.mode) {
       if (Math.hypot(X, Y) < 9) return;
-      if (r.nativePan || !getSelection().isCollapsed) this.mode = 'none';
+      if (r.nativePan && !p.mouse || !getSelection().isCollapsed) this.mode = 'none';
       else if (r.scroll || r.zoom > 1) this.mode = 'pan';
-      else if (now - p.t > 450 || Math.abs(X) < 1.1 * Math.abs(Y)) this.mode = 'none';   // a long press selects text; a vertical drag does nothing
+      else if (now - p.t > 450 && !p.mouse || Math.abs(X) < 1.1 * Math.abs(Y)) this.mode = 'none';   // a long press selects text; a vertical drag does nothing
       else { this.dir = X < 0 ? 1 : -1; const n = r.next(this.dir); this.mode = n ? 'turn' : 'none'; if (n) { this.stage.setPointerCapture(e.pointerId); this.drag = r.fold(n, this.dir, true); } }
       if (this.mode === 'pan') this.stage.setPointerCapture(e.pointerId);
     }
